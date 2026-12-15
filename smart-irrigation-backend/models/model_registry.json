@@ -1,0 +1,15 @@
+{
+  "model_name": "Random Forest",
+  "dataset_rows": 10000,
+  "evaluations": {
+    "Random Forest": {
+      "accuracy_percent": 82.4,
+      "macro_f1_percent": 73.83
+    },
+    "Gradient Boosting": {
+      "accuracy_percent": 85.3,
+      "macro_f1_percent": 71.52
+    }
+  },
+  "artifact": "C:\\Users\\Sangamithra S\\Desktop\\smart-irrigation\\smart-irrigation-backend\\models\\irrigation_need_model.joblib"
+}

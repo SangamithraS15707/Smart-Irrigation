@@ -11,6 +11,7 @@ const eslintConfig = defineConfig([
     ".next/**",
     "out/**",
     "build/**",
+    "smart-irrigation-backend/venv/**",
     "next-env.d.ts",
   ]),
 ]);

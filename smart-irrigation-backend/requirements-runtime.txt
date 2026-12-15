@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+sqlalchemy
+psycopg[binary]
+python-dotenv
+httpx
+pywebpush
+PyJWT
+pwdlib[argon2]
+scikit-learn==1.9.1

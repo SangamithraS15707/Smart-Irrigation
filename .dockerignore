@@ -1,0 +1,10 @@
+node_modules
+.next
+.git
+.venv
+smart-irrigation-backend/venv
+smart-irrigation-backend/.env
+smart-irrigation-backend/__pycache__
+smart-irrigation-backend/.pytest_cache
+*.tsbuildinfo
+docker.env.example
