@@ -862,6 +862,7 @@ async def fetch_weather(
     longitude: float | None,
 ) -> WeatherResponse:
     async with httpx.AsyncClient(timeout=10.0) as client:
+        weather_stage = "geocoding"
         try:
             location_name = place_name
             if latitude is None or longitude is None:
@@ -883,6 +884,7 @@ async def fetch_weather(
                 longitude = geocoded_location["longitude"]
                 location_name = geocoded_location.get("name", place_name)
 
+            weather_stage = "forecast"
             weather_response = await client.get(
                 "https://api.open-meteo.com/v1/forecast",
                 params={
@@ -898,6 +900,7 @@ async def fetch_weather(
                 },
             )
             weather_response.raise_for_status()
+            weather_stage = "forecast response parsing"
             weather_payload = weather_response.json()
             current = weather_payload["current"]
             hourly = weather_payload["hourly"]
@@ -915,11 +918,29 @@ async def fetch_weather(
             )
         except HTTPException:
             raise
-        except (httpx.HTTPError, KeyError, TypeError, ValueError, StopIteration):
+        except (
+            httpx.HTTPError,
+            KeyError,
+            TypeError,
+            ValueError,
+            StopIteration,
+        ) as error:
+            if isinstance(error, httpx.HTTPStatusError):
+                logger.warning(
+                    "Weather %s request returned HTTP %s",
+                    weather_stage,
+                    error.response.status_code,
+                )
+            else:
+                logger.warning(
+                    "Weather %s failed (%s)",
+                    weather_stage,
+                    type(error).__name__,
+                )
             raise HTTPException(
                 status_code=502,
                 detail="Weather service is currently unavailable",
-            )
+            ) from error
 
     return WeatherResponse(
         location=location_name,
