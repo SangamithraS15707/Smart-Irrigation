@@ -59,6 +59,9 @@ in PostgreSQL; no separate InfluxDB/TimescaleDB service is required.
   not yet a per-device credential/rotation workflow or MQTT broker.
 - The database does not impute missing sensor values. Weather/network outages
   are surfaced as API errors instead of fabricating data.
+- Weather responses are cached in each backend process for 15 minutes. A
+  rate-limit response can use a cached forecast up to six hours old, marked as
+  stale; this cache is not shared across multiple backend replicas.
 - The sensor-health monitor is a process-local background task. Run one API
   process per deployment unless a shared scheduler/leader-election mechanism is
   added before scaling API replicas.

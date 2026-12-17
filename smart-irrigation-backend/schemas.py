@@ -214,6 +214,7 @@ class WeatherResponse(BaseModel):
     wind_speed_kmh: float
     weather_code: int
     forecast_rainfall_mm: float = 0
+    is_stale: bool = False
 
 
 class IrrigationModelMetrics(BaseModel):

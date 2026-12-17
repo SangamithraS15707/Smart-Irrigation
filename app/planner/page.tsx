@@ -71,6 +71,11 @@ export default function PlannerPage() {
                 </div>
                 <div className="recommendation-card">
                   <div className="recommendation-card__top"><h3>{recommendation.suggested_action}</h3><strong>{recommendation.recommended_volume_liters.toLocaleString()} L</strong></div>
+                  {recommendation.warnings.some((warning) => warning.includes("cached weather")) && (
+                    <p role="status" className="mt-2 text-sm text-[#9a5547]">
+                      This recommendation uses cached weather data.
+                    </p>
+                  )}
                   <div className="planner-confidence-row">
                     <span>Model confidence</span>
                     <div className="planner-confidence" style={{ background: `conic-gradient(var(--leaf) ${recommendation.model_score_percent}%, var(--surface-soft) 0)` }} aria-label={`Model confidence ${recommendation.model_score_percent.toFixed(1)} percent`}>

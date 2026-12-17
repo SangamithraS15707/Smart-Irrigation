@@ -108,6 +108,11 @@ export default function WeatherPage() {
         </form>
       </section>
       {error && <div role="alert" className="empty-panel mb-4 text-[#9a5547]">{error}</div>}
+      {weather?.is_stale && (
+        <div role="status" className="empty-panel mb-4 text-[#9a5547]">
+          Showing cached weather because the weather provider is rate-limited.
+        </div>
+      )}
       {weather ? (
         <section className={`weather-scene weather-scene--${weatherMood(weather.weather_code)}${weather.precipitation_mm > 0 ? " weather-scene--wet" : ""}`}>
           <div className="weather-scene__art" aria-hidden="true">

@@ -4,8 +4,11 @@ import io
 import json
 import logging
 import os
+from collections import OrderedDict
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
+from time import monotonic
+from weakref import WeakKeyDictionary
 
 import httpx
 import jwt
@@ -74,6 +77,64 @@ from schemas import (
 from sensor_health import run_sensor_health_monitor
 
 logger = logging.getLogger(__name__)
+
+WEATHER_CACHE_TTL_SECONDS = 15 * 60
+WEATHER_CACHE_MAX_STALE_SECONDS = 6 * 60 * 60
+WEATHER_CACHE_MAX_ENTRIES = 256
+weather_cache: OrderedDict[str, tuple[float, WeatherResponse]] = OrderedDict()
+weather_request_locks: WeakKeyDictionary[
+    asyncio.AbstractEventLoop, asyncio.Lock
+] = WeakKeyDictionary()
+
+
+def weather_cache_key(
+    place_name: str,
+    latitude: float | None,
+    longitude: float | None,
+) -> str:
+    if latitude is not None and longitude is not None:
+        return f"coordinates:{latitude:.5f}:{longitude:.5f}"
+    return f"location:{place_name.strip().casefold()}"
+
+
+def get_cached_weather(
+    key: str,
+    *,
+    allow_stale: bool = False,
+) -> tuple[WeatherResponse, float] | None:
+    entry = weather_cache.get(key)
+    if entry is None:
+        return None
+
+    fetched_at, weather = entry
+    age_seconds = monotonic() - fetched_at
+    if age_seconds > WEATHER_CACHE_MAX_STALE_SECONDS:
+        weather_cache.pop(key, None)
+        return None
+    if age_seconds > WEATHER_CACHE_TTL_SECONDS and not allow_stale:
+        return None
+
+    weather_cache.move_to_end(key)
+    return weather, age_seconds
+
+
+def store_cached_weather(
+    key: str,
+    entry: tuple[float, WeatherResponse],
+) -> None:
+    weather_cache[key] = entry
+    weather_cache.move_to_end(key)
+    while len(weather_cache) > WEATHER_CACHE_MAX_ENTRIES:
+        weather_cache.popitem(last=False)
+
+
+def get_weather_request_lock() -> asyncio.Lock:
+    loop = asyncio.get_running_loop()
+    lock = weather_request_locks.get(loop)
+    if lock is None:
+        lock = asyncio.Lock()
+        weather_request_locks[loop] = lock
+    return lock
 
 
 @asynccontextmanager
@@ -861,61 +922,84 @@ async def fetch_weather(
     latitude: float | None,
     longitude: float | None,
 ) -> WeatherResponse:
-    async with httpx.AsyncClient(timeout=10.0) as client:
+    request_key = weather_cache_key(place_name, latitude, longitude)
+    cached = get_cached_weather(request_key)
+    if cached is not None:
+        return cached[0]
+
+    async with get_weather_request_lock():
+        cached = get_cached_weather(request_key)
+        if cached is not None:
+            return cached[0]
+
         weather_stage = "geocoding"
+        coordinates_key: str | None = None
         try:
             location_name = place_name
-            if latitude is None or longitude is None:
-                geocoding_response = await client.get(
-                    "https://geocoding-api.open-meteo.com/v1/search",
-                    params={"name": place_name, "count": 1, "language": "en"},
-                )
-                geocoding_response.raise_for_status()
-                geocoding = geocoding_response.json()
-                locations = geocoding.get("results", [])
-                if not locations:
-                    raise HTTPException(
-                        status_code=404,
-                        detail="Weather location could not be found",
+
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                if latitude is None or longitude is None:
+                    geocoding_response = await client.get(
+                        "https://geocoding-api.open-meteo.com/v1/search",
+                        params={"name": place_name, "count": 1, "language": "en"},
                     )
+                    geocoding_response.raise_for_status()
+                    geocoding = geocoding_response.json()
+                    locations = geocoding.get("results", [])
+                    if not locations:
+                        raise HTTPException(
+                            status_code=404,
+                            detail="Weather location could not be found",
+                        )
 
-                geocoded_location = locations[0]
-                latitude = geocoded_location["latitude"]
-                longitude = geocoded_location["longitude"]
-                location_name = geocoded_location.get("name", place_name)
+                    geocoded_location = locations[0]
+                    latitude = geocoded_location["latitude"]
+                    longitude = geocoded_location["longitude"]
+                    location_name = geocoded_location.get("name", place_name)
 
-            weather_stage = "forecast"
-            weather_response = await client.get(
-                "https://api.open-meteo.com/v1/forecast",
-                params={
-                    "latitude": latitude,
-                    "longitude": longitude,
-                    "current": (
-                        "temperature_2m,relative_humidity_2m,precipitation,"
-                        "wind_speed_10m,weather_code"
-                    ),
-                    "hourly": "precipitation",
-                    "forecast_days": 2,
-                    "timezone": "auto",
-                },
-            )
-            weather_response.raise_for_status()
-            weather_stage = "forecast response parsing"
-            weather_payload = weather_response.json()
-            current = weather_payload["current"]
-            hourly = weather_payload["hourly"]
-            forecast_times = hourly["time"]
-            precipitation_values = hourly["precipitation"]
-            current_time = current["time"]
-            forecast_start = next(
-                index
-                for index, forecast_time in enumerate(forecast_times)
-                if forecast_time >= current_time
-            )
-            forecast_rainfall_mm = sum(
-                float(value)
-                for value in precipitation_values[forecast_start:forecast_start + 24]
-            )
+                coordinates_key = weather_cache_key(
+                    location_name,
+                    latitude,
+                    longitude,
+                )
+                if coordinates_key != request_key:
+                    cached = get_cached_weather(coordinates_key)
+                    if cached is not None:
+                        store_cached_weather(request_key, weather_cache[coordinates_key])
+                        return cached[0]
+
+                weather_stage = "forecast"
+                weather_response = await client.get(
+                    "https://api.open-meteo.com/v1/forecast",
+                    params={
+                        "latitude": latitude,
+                        "longitude": longitude,
+                        "current": (
+                            "temperature_2m,relative_humidity_2m,precipitation,"
+                            "wind_speed_10m,weather_code"
+                        ),
+                        "hourly": "precipitation",
+                        "forecast_days": 2,
+                        "timezone": "auto",
+                    },
+                )
+                weather_response.raise_for_status()
+                weather_stage = "forecast response parsing"
+                weather_payload = weather_response.json()
+                current = weather_payload["current"]
+                hourly = weather_payload["hourly"]
+                forecast_times = hourly["time"]
+                precipitation_values = hourly["precipitation"]
+                current_time = current["time"]
+                forecast_start = next(
+                    index
+                    for index, forecast_time in enumerate(forecast_times)
+                    if forecast_time >= current_time
+                )
+                forecast_rainfall_mm = sum(
+                    float(value)
+                    for value in precipitation_values[forecast_start:forecast_start + 24]
+                )
         except HTTPException:
             raise
         except (
@@ -925,34 +1009,57 @@ async def fetch_weather(
             ValueError,
             StopIteration,
         ) as error:
-
-            logger.exception(
-                "Weather %s failed. Error: %r",
-                weather_stage,
-                error,
-            )
-
             if isinstance(error, httpx.HTTPStatusError):
-                logger.error(
-                    "Open-Meteo response: %s",
-                    error.response.text[:1000],
+                logger.warning(
+                    "Weather %s request returned HTTP %s",
+                    weather_stage,
+                    error.response.status_code,
                 )
+            else:
+                logger.warning(
+                    "Weather %s failed (%s)",
+                    weather_stage,
+                    type(error).__name__,
+                )
+
+            if (
+                isinstance(error, httpx.HTTPStatusError)
+                and error.response.status_code == 429
+            ):
+                stale_cache = (
+                    get_cached_weather(coordinates_key, allow_stale=True)
+                    if coordinates_key is not None
+                    else None
+                ) or get_cached_weather(request_key, allow_stale=True)
+                if stale_cache is not None:
+                    stale_weather, age_seconds = stale_cache
+                    logger.warning(
+                        "Weather provider rate-limited; serving cached forecast "
+                        "%.0f minutes old",
+                        age_seconds / 60,
+                    )
+                    return stale_weather.model_copy(update={"is_stale": True})
 
             raise HTTPException(
                 status_code=502,
                 detail="Weather service is currently unavailable",
             ) from error
 
-    return WeatherResponse(
-        location=location_name,
-        time=current["time"],
-        temperature_c=current["temperature_2m"],
-        humidity_percent=current["relative_humidity_2m"],
-        precipitation_mm=current["precipitation"],
-        wind_speed_kmh=current["wind_speed_10m"],
-        weather_code=current["weather_code"],
-        forecast_rainfall_mm=forecast_rainfall_mm,
-    )
+        weather = WeatherResponse(
+            location=location_name,
+            time=current["time"],
+            temperature_c=current["temperature_2m"],
+            humidity_percent=current["relative_humidity_2m"],
+            precipitation_mm=current["precipitation"],
+            wind_speed_kmh=current["wind_speed_10m"],
+            weather_code=current["weather_code"],
+            forecast_rainfall_mm=forecast_rainfall_mm,
+        )
+        cache_entry = (monotonic(), weather)
+        store_cached_weather(request_key, cache_entry)
+        if coordinates_key is not None:
+            store_cached_weather(coordinates_key, cache_entry)
+        return weather
 
 
 def recent_irrigation_depth_mm(
@@ -1488,6 +1595,11 @@ async def get_irrigation_recommendation(
         },
         warnings=[
             *prediction["warnings"],
+            *(
+                ["Weather provider was rate-limited; recommendation uses cached weather."]
+                if weather.is_stale
+                else []
+            ),
             *(
                 ["Latest soil moisture reading is over 24 hours old."]
                 if (

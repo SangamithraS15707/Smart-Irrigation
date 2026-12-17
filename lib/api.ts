@@ -49,6 +49,7 @@ export type Weather = {
   wind_speed_kmh: number;
   weather_code: number;
   forecast_rainfall_mm: number;
+  is_stale: boolean;
 };
 
 export type IrrigationRecommendation = {

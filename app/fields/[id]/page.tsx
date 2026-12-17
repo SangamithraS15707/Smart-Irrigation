@@ -206,6 +206,7 @@ export default function FieldDetailsPage() {
                 <div className="section-heading"><div><h2>Weather</h2><p>{weather?.location || field.location}</p></div></div>
                 {weather ? (
                   <div className="weather-card">
+                    {weather.is_stale && <p role="status" className="mb-3 text-sm text-[#9a5547]">Showing cached weather because the provider is rate-limited.</p>}
                     <div className="weather-card__now"><div className="weather-card__temp">{weather.temperature_c.toFixed(0)}<sup>°C</sup></div></div>
                     <div className="weather-card__details"><div><span>Humidity</span><strong>{weather.humidity_percent}%</strong></div><div><span>Current rain</span><strong>{weather.precipitation_mm} mm</strong></div><div><span>Next 24h rain</span><strong>{weather.forecast_rainfall_mm.toFixed(1)} mm</strong></div><div><span>Wind</span><strong>{weather.wind_speed_kmh} km/h</strong></div></div>
                   </div>
@@ -217,6 +218,11 @@ export default function FieldDetailsPage() {
                   <div className="recommendation-card">
                     <div className="recommendation-card__top"><h3>{recommendation.irrigation_need} need</h3><strong>{recommendation.model_score_percent.toFixed(1)}%</strong></div>
                     <p>{recommendation.suggested_action}</p>
+                    {recommendation.warnings.some((warning) => warning.includes("cached weather")) && (
+                      <p role="status" className="mt-2 text-sm text-[#9a5547]">
+                        This recommendation uses cached weather data.
+                      </p>
+                    )}
                   </div>
                 ) : <div className="empty-panel">A recommendation is unavailable.</div>}
               </section>

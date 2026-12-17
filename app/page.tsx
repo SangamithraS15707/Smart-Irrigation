@@ -294,6 +294,7 @@ export default function Home() {
             <div className="section-heading"><div><h2>{translate("Local weather")}</h2><p>{weather?.location || translate("Weather location")}</p></div></div>
             {weather ? (
               <div className="weather-card">
+                {weather.is_stale && <p role="status" className="mb-3 text-sm text-[#9a5547]">Showing cached weather because the provider is rate-limited.</p>}
                 <div className="weather-card__now">
                   <div className="weather-card__temp">{weather.temperature_c.toFixed(0)}<sup>°C</sup></div>
                   <span className="weather-card__icon"><AppIcon name="cloud" size={24} /></span>
