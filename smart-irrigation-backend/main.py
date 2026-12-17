@@ -925,18 +925,19 @@ async def fetch_weather(
             ValueError,
             StopIteration,
         ) as error:
+
+            logger.exception(
+                "Weather %s failed. Error: %r",
+                weather_stage,
+                error,
+            )
+
             if isinstance(error, httpx.HTTPStatusError):
-                logger.warning(
-                    "Weather %s request returned HTTP %s",
-                    weather_stage,
-                    error.response.status_code,
+                logger.error(
+                    "Open-Meteo response: %s",
+                    error.response.text[:1000],
                 )
-            else:
-                logger.warning(
-                    "Weather %s failed (%s)",
-                    weather_stage,
-                    type(error).__name__,
-                )
+
             raise HTTPException(
                 status_code=502,
                 detail="Weather service is currently unavailable",
