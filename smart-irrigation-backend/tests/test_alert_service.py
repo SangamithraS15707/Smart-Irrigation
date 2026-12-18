@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
 from fastapi import HTTPException
+from pywebpush import WebPushException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -260,6 +261,46 @@ class AlertServiceTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(call["vapid_private_key"], "test-private-key")
         self.assertIn("Irrigation alert: North plot", call["data"])
+
+    async def test_web_push_logs_sanitized_provider_error_details(self) -> None:
+        subscription = BrowserPushSubscription(
+            farmer_id=self.farmer.id,
+            endpoint="https://push.example.test/subscription",
+            subscription_keys={"p256dh": "public-key", "auth": "auth-key"},
+        )
+        self.db.add(subscription)
+        self.db.commit()
+        response = MagicMock()
+        response.status_code = 400
+        response.text = (
+            '{"error":{"code":400,"status":"INVALID_ARGUMENT",'
+            '"message":"Invalid request for https://private.example/token"}}'
+        )
+        with (
+            patch.dict(
+                os.environ,
+                {"VAPID_PRIVATE_KEY": "test-private-key"},
+                clear=True,
+            ),
+            patch(
+                "alert_service.webpush",
+                side_effect=WebPushException("Bad Request", response=response),
+            ),
+            self.assertLogs("alert_service", level="WARNING") as captured,
+        ):
+            result = await _send_push(
+                self.db,
+                self.farmer,
+                self.field,
+                self.event,
+            )
+
+        self.assertEqual(result, "failed")
+        log_message = "\n".join(captured.output)
+        self.assertIn("HTTP 400", log_message)
+        self.assertIn("INVALID_ARGUMENT", log_message)
+        self.assertIn("[url]", log_message)
+        self.assertNotIn("https://private.example/token", log_message)
 
     async def test_resend_alert_email_requires_api_key(self) -> None:
         with patch.dict(os.environ, {}, clear=True):

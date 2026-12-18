@@ -79,6 +79,44 @@ def _email_provider_error_detail(
     return f"{provider} error {code}: {message}" if code else f"{provider}: {message}"
 
 
+def _web_push_error_detail(error: WebPushException) -> str | None:
+    response = error.response
+    if response is None:
+        return None
+
+    try:
+        payload = json.loads(response.text)
+    except ValueError:
+        payload = None
+
+    if isinstance(payload, dict):
+        error_payload = payload.get("error", payload)
+        if isinstance(error_payload, dict):
+            values = [
+                error_payload.get(key)
+                for key in ("code", "status", "message", "detail")
+            ]
+            detail = " ".join(
+                str(value)
+                for value in values
+                if isinstance(value, (int, str)) and value
+            )
+        else:
+            detail = str(error_payload) if isinstance(error_payload, str) else ""
+    else:
+        detail = response.text
+
+    detail = " ".join(detail.split())
+    detail = re.sub(r"https?://\S+", "[url]", detail)
+    detail = re.sub(
+        r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}",
+        "[email address]",
+        detail,
+    )
+    detail = re.sub(r"\b[A-Za-z0-9_-]{40,}\b", "[redacted]", detail)
+    return detail[:240] or None
+
+
 async def _send_sms(farmer: Farmer) -> str:
     account_sid = _environment_value("TWILIO_ACCOUNT_SID")
     auth_token = _environment_value("TWILIO_AUTH_TOKEN")
@@ -277,9 +315,11 @@ async def _send_push(
             status_code = (
                 error.response.status_code if error.response is not None else None
             )
+            detail = _web_push_error_detail(error)
             logger.warning(
-                "Web Push delivery failed with HTTP %s",
+                "Web Push delivery failed with HTTP %s: %s",
                 status_code or "unknown",
+                detail or "provider supplied no error details",
             )
             failed += 1
             if status_code in (404, 410):
