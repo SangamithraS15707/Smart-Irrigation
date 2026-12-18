@@ -2784,6 +2784,7 @@ button:disabled {
 }
 
 .delivery-badge--sent { background: color-mix(in srgb, var(--leaf) 17%, var(--surface)); color: var(--forest); }
+.delivery-badge--partial { background: color-mix(in srgb, var(--marigold) 18%, var(--surface)); color: var(--forest); }
 .delivery-badge--failed { background: color-mix(in srgb, var(--terracotta) 15%, var(--surface)); color: var(--terracotta); }
 .delivery-badge--pending { background: var(--surface-soft); color: var(--muted); }
 
