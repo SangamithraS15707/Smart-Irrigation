@@ -16,6 +16,7 @@ ACCESS_TOKEN_EXPIRE_MINUTES=60
 SARVAM_API_KEY=<your Sarvam API key>
 GEMINI_API_KEY=<your Google AI Studio API key>
 GEMINI_MODEL=gemini-3.1-flash-lite
+OPENWEATHERMAP_API_KEY=<your OpenWeatherMap API key>
 RESEND_API_KEY=<your Resend API key>
 RESEND_FROM_EMAIL=onboarding@resend.dev
 VAPID_PRIVATE_KEY=<your VAPID private key>
@@ -38,10 +39,11 @@ backend and must never use a `NEXT_PUBLIC_` prefix. The assistant uses
 Gemini's Interactions API; the default model is `gemini-3.1-flash-lite` for
 faster responses. Override
 `GEMINI_MODEL` only with a model available to your AI Studio project. Keep
-`.env` private and do not commit it. `RESEND_API_KEY` is required only when
-email alerts are enabled; use a sender address verified with Resend for
-`RESEND_FROM_EMAIL`. The default `onboarding@resend.dev` sender is for Resend
-testing. Twilio account credentials and a sender number are required only
+`.env` private and do not commit it. `OPENWEATHERMAP_API_KEY` is required for
+weather requests and must remain backend-only. `RESEND_API_KEY` is required
+only when email alerts are enabled; use a sender address verified with Resend
+for `RESEND_FROM_EMAIL`. The default `onboarding@resend.dev` sender is for
+Resend testing. Twilio account credentials and a sender number are required only
 when SMS alerts are enabled.
 Browser push uses VAPID. Add the private VAPID key to the backend `.env` as
 `VAPID_PRIVATE_KEY` and set `VAPID_SUBJECT` to a `mailto:` contact address.
@@ -112,7 +114,7 @@ the field. Existing accounts created before email registration was added retain
 a blank email until the farmer updates the account data.
 Fields, sensor readings, irrigation records, and alert preferences are stored
 in PostgreSQL and scoped to the logged-in farmer.
-Weather is fetched from Open-Meteo using each field's location and includes
+Weather is fetched from OpenWeatherMap using each field's location and includes
 current conditions plus estimated precipitation for the next 24 hours.
 Register a field with GPS coordinates for precise weather, or use the dashboard
 to fetch weather by current GPS or a town/city even before adding a field.

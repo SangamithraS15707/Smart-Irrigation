@@ -44,7 +44,7 @@ registry, and deployment credentials are selected.
 - Terminate TLS at a trusted reverse proxy and set `FRONTEND_ORIGINS` to the
   exact deployed frontend origins.
 - Store API keys in the host's secret manager.
-- Monitor `/health`, `/db-check`, API error rates, Open-Meteo/Sarvam/Gemini
+- Monitor `/health`, `/db-check`, API error rates, OpenWeatherMap/Sarvam/Gemini
   availability, and alert history.
 - SMS/email credentials and behavior have not been changed; configure and
   validate those provider subscriptions separately before enabling them.

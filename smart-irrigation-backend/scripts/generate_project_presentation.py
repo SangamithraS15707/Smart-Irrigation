@@ -209,7 +209,7 @@ def build_deck() -> None:
     add_shape(slide, 10.98, 2.1, 1.7, 3.8, "forest")
     add_text(slide, "DATA", 11.24, 2.52, 1.2, 0.24, 10, "lime", True, PP_ALIGN.CENTER)
     add_text(slide, "PostgreSQL", 11.2, 3.02, 1.25, 0.64, 17, "white", True, PP_ALIGN.CENTER)
-    add_text(slide, "External: Open-Meteo | Sarvam | Gemini", 0.76, 6.25, 11.7, 0.32, 12, "muted", True)
+    add_text(slide, "External: OpenWeatherMap | Sarvam | Gemini", 0.76, 6.25, 11.7, 0.32, 12, "muted", True)
 
     slide = new_slide(presentation, "Recommendations: model plus transparent rules", "04 | Decision support", 5)
     add_card(slide, 0.72, 2.1, 3.8, 3.55, "Context gathered", [

@@ -8,7 +8,7 @@
   recommendation, translation, assistant, and alert APIs.
 - **PostgreSQL:** relational source of truth for farmer, field, sensor-reading,
   irrigation, and alert records.
-- **External services:** Open-Meteo weather/geocoding, Sarvam translation,
+- **External services:** OpenWeatherMap weather, Sarvam translation,
   Gemini field assistant. Existing SMS and email provider behavior is unchanged
   and remains subscription/configuration dependent.
 
@@ -17,7 +17,7 @@ flowchart TD
   Farmer[Farmer using PWA] -->|HTTPS + bearer token| API[FastAPI]
   Device[Sensor or operator] -->|Authenticated REST reading| API
   API --> DB[(PostgreSQL)]
-  API --> Weather[Open-Meteo current + hourly forecast]
+  API --> Weather[OpenWeatherMap current + 3-hour forecast]
   API --> ML[Random Forest / Gradient Boosting]
   ML --> Schedule[Rule-based volume and time-slot optimizer]
   Schedule --> API
